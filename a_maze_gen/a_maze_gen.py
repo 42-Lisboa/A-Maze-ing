@@ -305,6 +305,7 @@ class MazeGenerator:
 
             # 🔸 Save 42 blocked cells on visited and begin BFS maze search
             visited_cells = self.get_42_coords()
+            visited_cells.add(self.maze_entry)
             queue = [(self.maze_entry, "")]  # coords + path trace
 
             while queue:

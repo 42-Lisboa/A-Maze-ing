@@ -123,7 +123,7 @@ class MazeRunner:
         print(" 🔹 Configuration loaded successfully.")
         if self.parsed_data and (self.parsed_data.width < 9
                                  or self.parsed_data.height < 7):
-            print("⚠️ Maze too small for the '42' pattern: it was omitted.")
+            print("⚠️  Maze too small for the '42' pattern: it was omitted.")
 
         # Generate the maze matrix and carve paths
         print("🧱 Starting MazeGenerator...")
@@ -143,7 +143,7 @@ class MazeRunner:
 
         # Now let's visualize all
         print("👾 Starting MazeVisualizer...")
-        time.sleep(10)
+        time.sleep(3)
         visualizer = MazeVisualizer(runner=self)
         visualizer.run()
 
