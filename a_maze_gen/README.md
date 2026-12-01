@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/License-MIT-brightgreen?style=for-the-badge" />
 </p>
 
-> The reusable maze generation module of [A-Maze-ing](../README.md). `MazeGenerator` builds a grid of bitmask cells, reserves a closed **"42"** pattern in its centre and digs the paths with an iterative **Depth-First Search**. Mazes can be **perfect** (one single path) or **Pac-Man boards** (loops and almost no dead-ends), and a **seed** makes them reproducible. The generator code only uses the Python standard library.
+> The reusable maze generation module of [A-Maze-ing](../README.md). `MazeGenerator` validates its settings, builds a grid of bitmask cells, reserves a closed **"42"** pattern in its centre, digs the paths with an iterative **Depth-First Search** and solves the maze with a **Breadth-First Search**. Mazes can be **perfect** (one single path) or **Pac-Man boards** (loops and almost no dead-ends), and a **seed** makes them reproducible. The generator code only uses the Python standard library.
 
 ---
 
@@ -35,6 +35,7 @@ The package is distributed as **`mazegen`** and imported as **`a_maze_gen`**.
 | Import name | `a_maze_gen` |
 | Public API | `MazeGenerator` |
 | Python | `>=3.10` |
+| Dependencies | none (`dependencies = []`, standard library only) |
 
 Build the wheel from the root of the A-Maze-ing repository:
 
@@ -82,6 +83,7 @@ maze = MazeGenerator(
 grid = maze.generate()   # close every cell → dig with DFS → loops if perfect=False
 
 print(grid[0][0])        # 11 → walls North, East and West closed
+print(maze.solve())      # SSEESWWSESESESSEENEEEESENESENESE (32 moves)
 ```
 
 `maze.grid` (also returned by `generate()`) is a list of rows: `maze.grid[y][x]` is the cell in column `x` and row `y`, with `(0, 0)` at the top-left.
@@ -100,12 +102,12 @@ Invalid parameters raise a `ValueError` as soon as the object is created:
 
 ```python
 try:
-    MazeGenerator(width=5, height=5, maze_entry=(0, 0), maze_exit=(4, 4), output_file="maze.txt")
+    MazeGenerator(width=15, height=9, maze_entry=(0, 0), maze_exit=(15, 0), output_file="maze.txt")
 except ValueError as error:
-    print(error)   # Size must be 9-50 (width) and 7-50 (height)
+    print(error)   # The exit is outside the grid
 ```
 
-To get a solution (the shortest path from entry to exit), see [Solve it with BFS](#solve-it-with-bfs).
+`solve()` returns the shortest path from entry to exit as a string of `N`/`E`/`S`/`W` moves (see [Solving](#solving)).
 
 <p align="right"><a href="#-summary">⬆ back to summary</a></p>
 </details>
@@ -154,26 +156,34 @@ Two neighbouring cells always agree on their shared wall: when the generator ope
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `width` | `int` | — | Number of columns, `9` to `50` |
-| `height` | `int` | — | Number of rows, `7` to `50` |
+| `width` | `int` | — | Number of columns, `2` to `50` (the "42" needs `9` or more) |
+| `height` | `int` | — | Number of rows, `2` to `50` (the "42" needs `7` or more) |
 | `maze_entry` | `tuple[int, int]` | — | `(x, y)` entry cell, also the DFS start used by `generate()` |
 | `maze_exit` | `tuple[int, int]` | — | `(x, y)` exit cell |
 | `output_file` | `str` | — | Output file name, only stored for the caller's exporter (the package never writes files) |
 | `perfect` | `bool` | `False` | `True` for a single path, `False` for a Pac-Man board with loops |
 | `seed` | `int \| None` | `None` | Random seed; the same seed gives the same maze. `None` gives a random maze |
 
-**Raises `ValueError`** if the size is out of range, the entry or exit is outside the grid or on a "42" cell, or the entry and exit are the same cell.
+**Raises `ValueError`** (from `_validate()`, called by the constructor) with one of these messages:
+
+| Cause | Message |
+|-------|---------|
+| Width or height outside 2–50 | `Size must be 2-50 (width) and 2-50 (height)` |
+| Entry or exit outside the grid | `The entry is outside the grid` / `The exit is outside the grid` |
+| Entry or exit on a "42" cell | `The entry is on a '42' cell` / `The exit is on a '42' cell` |
+| Entry equal to exit | `Entry and exit must be different` |
 
 ### Methods
 
 | Method | Returns | Description |
 |--------|---------|-------------|
 | `generate()` | `list[list[int]]` | Builds the whole maze: `create_closed_cells()`, `maze_digger(maze_entry)` and, if `perfect` is `False`, `break_extra_walls_de()`. Returns `grid` |
+| `solve()` | `str \| None` | BFS from `maze_entry` to `maze_exit`. Returns the shortest path (e.g. `"EESW"`), or `None` if there is none. Works on a generated grid |
 | `create_closed_cells()` | `list[list[int]]` | Resets `grid` to `height` rows of `width` cells set to `15` |
 | `maze_digger(start)` | `None` | Digs the maze with an iterative DFS from `start`, shuffling the directions with the instance's seeded random generator |
 | `break_extra_walls_de()` | `None` | Opens one wall of each dead-end where possible, without creating a 3×3 open area or touching the "42" |
 | `has_3x3_pool()` | `bool` | `True` if the grid contains a 3×3 block with no inner walls |
-| `get_42_coords()` | `set[tuple[int, int]]` | The `(x, y)` cells that form the centred "42" pattern |
+| `get_42_coords()` | `set[tuple[int, int]]` | The `(x, y)` cells that form the centred "42" pattern, or an empty `set()` if the grid is smaller than 9×7 |
 | `is_neighbor_coords_valid(coords, visited)` | `bool` | `True` if `coords` is inside the grid and not in `visited` |
 
 ### Attributes
@@ -187,6 +197,8 @@ Two neighbouring cells always agree on their shared wall: when the generator ope
 | `seed` | `int \| None` | Seed given to the constructor |
 | `int_seed` | `random.Random` | Private random generator created from `seed`, used by `maze_digger()` and `break_extra_walls_de()` |
 | `output_file` | `str` | Output file name |
+
+`_validate()` is internal: it is called by the constructor and is not part of the public API.
 
 <p align="right"><a href="#-summary">⬆ back to summary</a></p>
 </details>
@@ -214,6 +226,8 @@ Two neighbouring cells always agree on their shared wall: when the generator ope
 
 `#` cells are reserved. The digger and the dead-end breaker treat them as already visited, so they stay fully closed (`15`).
 
+The pattern only fits in grids of **9×7 or larger**. In smaller grids `get_42_coords()` returns an empty set and the maze is built without it (the caller decides whether to warn the user; A-Maze-ing prints a warning).
+
 ### 3. Digging — iterative DFS
 
 `maze_digger(start)` uses a stack:
@@ -230,7 +244,11 @@ Every free cell is visited once and receives exactly one new opening, so the res
 
 The tree is only ever opened up, so every cell stays reachable and each new opening closes a loop. The result is a Pac-Man board: open corners and centre, many independent loops, and no dead-ends except the 3 pockets inside the "42" glyph (see [Notes & Limitations](#notes-limitations)).
 
-### 5. One call: `generate()`
+### 5. Solving — BFS
+
+<a name="solving"></a>`solve()` explores the maze layer by layer from `maze_entry` with a queue of `(cell, path_so_far)` pairs. The "42" cells start as visited. The first time it reaches `maze_exit`, that path is the **shortest** one, even in a Pac-Man board with several routes.
+
+### 6. One call: `generate()`
 
 `generate()` chains steps 1, 3 and, when `perfect` is `False`, step 4, starting the DFS at `maze_entry`. All random choices come from `int_seed`, a `random.Random(seed)` owned by the instance, so other code that uses the global `random` module cannot change the result.
 
@@ -282,30 +300,10 @@ def to_ascii(maze: MazeGenerator) -> str:
 print(to_ascii(maze))
 ```
 
-### Solve it with BFS
-
-The package generates mazes only. A shortest path takes a few lines of BFS over `grid`:
+### Shortest path
 
 ```python
-from collections import deque
-
-def solve(maze: MazeGenerator) -> str | None:
-    moves = [(NORTH, 0, -1, "N"), (EAST, 1, 0, "E"),
-             (SOUTH, 0, 1, "S"), (WEST, -1, 0, "W")]
-    visited = {maze.maze_entry}
-    queue = deque([(maze.maze_entry, "")])
-    while queue:
-        (x, y), path = queue.popleft()
-        if (x, y) == maze.maze_exit:
-            return path
-        for wall, dx, dy, letter in moves:
-            nxt = (x + dx, y + dy)
-            if not maze.grid[y][x] & wall and nxt not in visited:
-                visited.add(nxt)
-                queue.append((nxt, path + letter))
-    return None
-
-print(solve(maze))   # SSEESWWSESESESSEENEEEESENESENESE
+print(maze.solve())   # SSEESWWSESESESSEENEEEESENESENESE
 ```
 
 ### Perfect vs imperfect
@@ -316,6 +314,25 @@ Building the same maze with `perfect=False` makes `generate()` also run `break_e
 |-----------|---------------|-------|
 | `True` | `SSEESWWSESESESSEENEEEESENESENESE` | 32 |
 | `False` | `EESESSSSESSSEEEEEENESENESE` | 26 |
+
+### Small grids (no "42")
+
+Below 9×7 the pattern is left out and the whole grid is dug:
+
+```python
+small = MazeGenerator(5, 5, (0, 0), (4, 4), "maze.txt", False, 3)
+small.generate()
+print(small.get_42_coords())   # set()
+print(small.solve())           # EEEESSSS
+```
+
+```
+91113
+c6aaa
+956aa
+8396a
+c4456
+```
 
 ### Export to hexadecimal
 
@@ -343,13 +360,13 @@ ec5456d5546c6c6
 <a name="notes-limitations"></a>
 <details open><summary><h2>⚠️ Notes & Limitations</h2></summary>
 
-- **Size**: `9 ≤ width ≤ 50` and `7 ≤ height ≤ 50`. The minimum is what the 7×5 "42" needs with a free border around it, so the "42" is always present
-- **"42" cells** are fully closed (`15`) and unreachable; the entry and the exit cannot be placed on them
-- **Dead-ends in Pac-Man mode**: 3 dead-ends always remain, at offsets `(1, 1)`, `(5, 1)` and `(5, 3)` from the top-left corner of the "42". Pattern cells close them on three sides, so they cannot be opened
-- **No solver inside the package**: it generates mazes only. Use a BFS over `grid`, as in [Solve it with BFS](#solve-it-with-bfs)
+- **Size**: `2 ≤ width ≤ 50` and `2 ≤ height ≤ 50`. The "42" needs at least 9×7 (7×5 plus a free border); smaller grids are built without it
+- **"42" cells** are fully closed (`15`) and unreachable; the entry and the exit cannot be placed on them (when the pattern is present)
+- **Dead-ends in Pac-Man mode**: with the "42" present, 3 dead-ends always remain (grids smaller than 9×7 have none), at offsets `(1, 1)`, `(5, 1)` and `(5, 3)` from the top-left corner of the "42". Pattern cells close them on three sides, so they cannot be opened
+- **`solve()` needs a generated grid**: call `generate()` first. The BFS uses a list with `pop(0)`, which is fast enough for 50×50
 - **Reproducibility is per instance**: a second `generate()` call on the same object gives a different maze; create a new instance instead
 - **No file output**: `output_file` is only stored, the caller writes the file (A-Maze-ing writes one hexadecimal digit per cell)
-- **Dependencies**: the generator code only uses the standard library. The wheel currently also declares `pydantic`, because `pyproject.toml` is shared with the A-Maze-ing program
+- **Dependencies**: the package only uses the standard library, and the wheel declares no runtime dependency (`pydantic` is only used by the A-Maze-ing program and lives in the dev dependencies)
 
 <p align="right"><a href="#-summary">⬆ back to summary</a></p>
 </details>
@@ -367,5 +384,5 @@ Released under the [MIT License](../LICENSE.md).
 ---
 
 <p align="left">
-  Developed by <a href="https://github.com/jalvescodes">Jonathan Alves</a>
+  Developed by <a href="https://github.com/jalvescodes">Jonathan Alves</a> and <a href="https://github.com/josemariafernandes1-commits">José Fernandes</a>
 </p>

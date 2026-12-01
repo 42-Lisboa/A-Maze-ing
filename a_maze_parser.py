@@ -13,8 +13,8 @@ class MazeParser(BaseModel):
     """Parses and validates maze configuration parameters through Pydantic.
 
     Attributes:
-        width (int): The width of the maze (minimum 9, maximum 50).
-        height (int): The height of the maze (minimum 7, maximum 50).
+        width (int): The width of the maze (minimum 2, maximum 50).
+        height (int): The height of the maze (minimum 2, maximum 50).
         maze_entry (tuple[int, int]): The (x, y) coord. for the maze entry.
         maze_exit (tuple[int, int]): The (x, y) coord. for the maze exit.
         output_file (str): The name of the output text file.
